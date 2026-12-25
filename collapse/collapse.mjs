@@ -340,5 +340,5 @@ const run = (k, str, size) => { let x = 0, o = ''; for (const c of str) { if (c 
 const out = process.argv[2]; mkdirSync(out, { recursive: true });
 for (const [name, L] of Object.entries(LAYOUTS)) {
   const sim = simulate(L), make = render(L, sim);
-  for (const th of ['dark', 'light']) { const s = make(th); writeFileSync(join(out, `${name}-${th}.svg`), s); if (th === 'dark') console.log(name, (s.length / 1024).toFixed(0) + ' kB', 'film', sim.T.toFixed(1), 'pieces', sim.items.length); }
+  for (const th of ['dark', 'light']) { const s = make(th); writeFileSync(join(out, `readme-${name}-${th}.svg`), s); if (th === 'dark') console.log(name, (s.length / 1024).toFixed(0) + ' kB', 'film', sim.T.toFixed(1), 'pieces', sim.items.length); }
 }
