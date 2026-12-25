@@ -1,7 +1,0 @@
-{
-  "name": "readme-collapse",
-  "private": true,
-  "type": "module",
-  "scripts": { "build": "node collapse.mjs ." },
-  "dependencies": { "planck": "1.4.2" }
-}
