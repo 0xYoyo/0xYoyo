@@ -259,7 +259,7 @@ function render(L, sim) {
     const from = fr.findIndex(Boolean), moved = fr.some((q) => q && q.some((c, i) => Math.abs(c - fr[from][i]) > 0.02));
     const tf = (q) => `transform:translate(${f1(q[0])}px,${f1(q[1])}px)` + (Math.abs(q[2]) > 0.002 || moved ? ` rotate(${f1((q[2] * 180) / Math.PI)}deg)` : '') + (q.length > 3 ? ` scaleX(${Math.round(q[3] * 10) / 1000})` : '');
     if (!moved) return `style="${tf(fr[from])}"`;
-    const n = 'm' + (id++).toString(36), k = simplify(fr, 0.5, r), steps = [];
+    const n = 'm' + (id++).toString(36), k = simplify(fr, 0.5, r), steps = from > 0 ? [`0%{${tf(fr[from])}}`] : [];
     k.forEach((i) => steps.push(`${pc(i / FPS)}{${tf(fr[i])}}`));
     // rewind: the same path backwards, compressed, with fewer frames
     const back = simplify(fr, 6, r).reverse(), start = sim.T + HOLD, last = fr.length - 1;
