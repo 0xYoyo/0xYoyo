@@ -15,15 +15,11 @@ const LINES = [
   ['🔭', 'I’m currently working on ...'], ['🌱', 'I’m currently learning ...'], ['👯', 'I’m looking to collaborate on ...'],
   ['🤔', 'I’m looking for help with ...'], ['💬', 'Ask me about ...'], ['📫', 'How to reach me: ...'], ['😄', 'Pronouns: ...'], ['⚡', 'Fun fact: ...'],
 ];
-const SIGNS = [
-  { t: 'Unfiltered', s: 'Product search in your own words', c: '#ffd33d', k: '#1f2328' },
-  { t: 'Prompt Racers', s: 'A kart game made for a school AI contest', c: '#ff5d3b', k: '#1f2328' },
-  { t: 'yoyo-loop', s: 'Agents write the code, I decide what merges', c: '#a475f9', k: '#1f2328' },
-  { t: 'Reichman Courses', s: 'Ask Claude or ChatGPT about your courses', c: '#4cc2ff', k: '#1f2328' },
-];
+// How the page comes back: which template lines return, and what fills their blank.
+const ANSWERS = { 0: 'yoyo-loop, my AI software team', 1: 'Computer Science at Reichman', 3: 'telling people any of this exists', 4: 'Unfiltered and Prompt Racers', 5: 'yoavzrihan.com', 7: 'a $10,000 CS:GO inventory at 13' };
 const LAYOUTS = {
-  wide: { W: 846, H: 760, size: 20, head: 32, gap: 36, name: { w: 680, h: 140, fs: 88 }, plank: { w: 560, h: 82, ts: 35, ss: 18.5 }, drop: 24, rope: 18 },
-  tall: { W: 420, H: 730, size: 19, head: 32, gap: 35, name: { w: 388, h: 104, fs: 53 }, plank: { w: 368, h: 84, ts: 30, ss: 16.5 }, drop: 34, rope: 22 },
+  wide: { W: 846, H: 760, size: 20, head: 32, gap: 36, big: 41, pitch: 101, first: 106, drop: 42, me: 'I’m Yoav Zrihan', slap: 4.6 },
+  tall: { W: 420, H: 730, size: 19, head: 32, gap: 35, big: 25, pitch: 95, first: 106, drop: 31, me: 'I’m Yoav', slap: 3.6 },
 };
 
 function simulate(L) {
@@ -34,7 +30,7 @@ function simulate(L) {
   ground.createFixture(pl.Box((W + 800) / 2 / M, 6, v(W / 2, FLOOR + 300), 0), solid);
   ground.createFixture(pl.Box(4, 60, v(-198, 0), 0), { ...solid, friction: 0.05 });
   ground.createFixture(pl.Box(4, 60, v(W + 198, 0), 0), { ...solid, friction: 0.05 });
-  const LET = 2, PLANK = 4, SIGN = 8;
+  const LET = 2, PLANK = 4;
   const items = [], shakes = [];
   let time = 0;
   const later = [];
@@ -86,6 +82,8 @@ function simulate(L) {
     return { i, y, base, bullet, emo, letters, all: [emo, ...letters], end: letters.end, state: 'still' };
   });
 
+  for (const p of items) { p.x0 = p.x; p.y0 = p.y; }
+
   // A line of text becomes one stiff plank, hinged at its bullet.
   const PIVOT = 18;
   const stiffen = (l) => {
@@ -117,7 +115,7 @@ function simulate(L) {
     for (const [a, b] of [[A, B], [B, A]]) {
       if (a.line && b === ground) todo.push(() => { if (a.line.state === 'plank' && a.line.loose) { shake(3.5); shatter(a.line); } });
       if (a.line && b === beam.body) todo.push(() => shatter(a.line, 60));
-      if (a === beam.body && b === ground && !beam.landed) { beam.landed = true; todo.push(() => { shake(15); snap(); at(time + 1.35, () => signs()); for (const p of items) if (p.body && p.kind !== 'beam') p.body.applyLinearImpulse(pl.Vec2(p.body.getMass() * (rnd() * 13 - 1) * (p.body.getPosition().x * M < W * 0.45), -p.body.getMass() * (3 + rnd() * 9)), p.body.getWorldCenter(), true); }); }
+      if (a === beam.body && b === ground && !beam.landed) { beam.landed = true; todo.push(() => { shake(15); snap(); at(time + 1.5, () => comeback()); for (const p of items) if (p.body && p.kind !== 'beam') p.body.applyLinearImpulse(pl.Vec2(p.body.getMass() * (rnd() * 13 - 1) * (p.body.getPosition().x * M < W * 0.45), -p.body.getMass() * (3 + rnd() * 9)), p.body.getWorldCenter(), true); }); }
     }
   });
   // on landing, the rule snaps into pieces
@@ -178,61 +176,94 @@ function simulate(L) {
     at(time + 2.2, () => lines.forEach((l) => { shatter(l); free(l.bullet, [20, 0], 2); }));
   };
 
-  // ---- the signs ----
-  const ropes = [];
-  const board = (w, h, x, y, extra) => {
-    const s = { kind: 'sign', w, h, x, y, a: 0, frames: [], ...extra }; items.push(s);
-    s.body = world.createBody({ type: 'dynamic', position: v(x, y), angularDamping: 0.9, linearDamping: 0.05, bullet: true });
-    s.body.createFixture(pl.Box(w / 2 / M, h / 2 / M), { density: 1.6, friction: 0.4, restitution: 0.1, filterCategoryBits: SIGN, filterMaskBits: LET | PLANK });
-    return s;
-  };
-  const hang = (a, ax, ay, b, bx, by, len) => {
-    const J = world.createJoint(new pl.RopeJoint({ maxLength: len / M, localAnchorA: v(ax, ay), localAnchorB: v(bx, by), bodyA: a, bodyB: b }));
-    ropes.push({ a, b, A: v(ax, ay), B: v(bx, by), J });
-  };
-  let signsAt = 0;
-  const signs = () => {
-    signsAt = time;
-    const n = L.name, p = L.plank, cx = W / 2, top = -n.h - 260;
-    const boards = SIGNS.map((s, i) => [s, i]).reverse().map(([s, i]) => board(p.w, p.h, cx, top + 10, { info: s, i }));
-    boards.reverse();
-    const N = board(n.w, n.h, cx, top, { name: true });
-    N.body.setAngle(0.05); N.body.setLinearVelocity(v(0, 500));
-    for (const s of [-1, 1]) hang(ground, cx + s * n.w * 0.4, -30, N.body, s * n.w * 0.4, -n.h / 2, 30 + L.drop);
-    const welds = boards.map((b, i) => world.createJoint(pl.WeldJoint({}, i ? boards[i - 1].body : N.body, b.body, v(cx, top))));
-    let prev = N.body, ph = n.h;
-    boards.forEach((b, i) => {
-      const above = prev, half = ph / 2;
-      at(time + 1.05 + i * 0.42, () => {
-        world.destroyJoint(welds[i]);
-        for (const s of [-1, 1]) hang(above, s * p.w * 0.4, half, b.body, s * p.w * 0.4, -p.h / 2, L.rope);
-        b.body.setAngularVelocity((i % 2 ? -1 : 1) * 1.1);
-        at(time + 0.2, () => shake(3.5));
-      });
-      prev = b.body; ph = p.h;
+  // ---- the comeback ----
+  // The hand climbs out, jumps, and slams the floor. Everything that belongs on the page flies back to it,
+  // then the answers crash into the blanks from alternating sides.
+  let doneAt = 0; const movers = [];
+  const release = (p) => { const f = p.frames.at(-1); if (p.body) world.destroyBody(p.body); p.body = p.host = null; p.x = f[0]; p.y = f[1]; p.a = f[2]; };
+  const ease = (u) => (u < 0 ? 0 : u > 1 ? 1 : u * u * (3 - 2 * u));
+  const fly = (p, tx, ty, start) => { // thrown up by the slam, then pulled into its slot by a spring
+    release(p);
+    let vx = (rnd() - 0.5) * 260, vy = -820 - rnd() * 480, va = (rnd() - 0.5) * 14;
+    movers.push((dt) => {
+      if (time < start) { vy += 1500 * dt; p.a += va * dt; if (p.y > FLOOR - 8 && vy > 0) vy = -vy * 0.4; }
+      else {
+        const full = Math.round(p.a / 6.28319) * 6.28319, k = 330, c = 21;
+        vx += ((tx - p.x) * k - vx * c) * dt; vy += ((ty - p.y) * k - vy * c) * dt; va += ((full - p.a) * k - va * c) * dt; p.a += va * dt;
+      }
+      p.x += vx * dt; p.y += vy * dt;
     });
-    at(time + 0.28, () => { shake(10); for (const q of items) if (q.body && ['text', 'head', 'emoji'].includes(q.kind)) q.body.applyLinearImpulse(pl.Vec2((rnd() - 0.5) * q.body.getMass() * 3, -q.body.getMass() * (3 + rnd() * 5)), q.body.getWorldCenter(), true); });
+    p.nudge = (x, y) => { vx += x; vy += y; };
+  };
+  const slab = (str, size, x, base, side, t) => { // one answer, arriving as a solid block
+    const w = [...str].reduce((q, c) => q + (G.big[c].a * size) / 1000, 0);
+    const p = { kind: 'slab', str, size, w, x: side > 0 ? W + 40 : -w - 40, y: base, a: 0, frames: [], r: w }; items.push(p);
+    let v0 = 0, hit = false;
+    movers.push((dt) => {
+      if (time < t) return;
+      if (!hit) { v0 += 26000 * dt; p.x -= side * v0 * dt; if (side > 0 ? p.x <= x : p.x >= x) { hit = true; p.x = x; v0 = -side * 420; shake(6); p.onhit?.(-side); } }
+      else { v0 += ((x - p.x) * 420 - v0 * 20) * dt; p.x += v0 * dt; }
+    });
+    return p;
+  };
+  const comeback = () => {
+    const t0 = time, leap = 0.55, air = 0.62, slamT = t0 + leap + air;
+    release(hand); hand.s = 1;
+    const hx = hand.x, hy = hand.y, ha = Math.atan2(Math.sin(hand.a), Math.cos(hand.a)), size = L.slap, down = FLOOR - hand.size * size * 0.42;
+    const homeX = head[0].x0 + (headText.end - head[0].x0) + 9 + hand.size * 0.62, homeY = 40 - hand.size * 0.36;
+    let s = 0, vs = 0, back = null;
+    movers.push((dt) => {
+      const u = (time - t0) / leap, w = (time - t0 - leap) / air;
+      if (u < 1) { hand.x = hx + Math.sin(u * 26) * 3 * u; hand.y = hy - ease(u) * 14 + Math.max(0, u - 0.7) * 60; hand.a = ha * (1 - ease(u * 1.6)); hand.s = 1 + 0.35 * ease(u); }
+      else if (w < 1) { // up slowly, down fast
+        const p = w < 0.68 ? w / 0.68 : 1, q = w < 0.68 ? 0 : (w - 0.68) / 0.32;
+        hand.x = hx + (W / 2 - hx) * ease(p); hand.s = 1.35 + (size - 1.35) * ease(p);
+        const top = H * 0.3; hand.y = q ? top + (down - top) * q * q : hy + (top - hy) * (1 - (1 - p) ** 2); hand.a = q ? -0.5 + 0.5 * q : -0.5 * ease(p);
+      } else if (time < slamT + 0.42) { hand.y = down; hand.a = 0; hand.s = size * (1 + 0.1 * Math.exp(-(time - slamT) * 14) * Math.cos((time - slamT) * 40)); }
+      else { back ??= { x: 0, y: 0 }; s = (homeX - hand.x) * 190 - back.x * 22; back.x += s * dt; hand.x += back.x * dt; s = (homeY - hand.y) * 190 - back.y * 22; back.y += s * dt; hand.y += back.y * dt; vs += ((1 - hand.s) * 190 - vs * 24) * dt; hand.s += vs * dt; }
+    });
+    at(slamT, () => {
+      shake(26);
+      items.push({ kind: 'dust', x: W / 2, y: FLOOR, t: time, frames: [] });
+      headText.forEach((p, i) => fly(p, p.x0, p.y0, time + 0.5 + i * 0.015));
+      beam.parts.forEach((p, i) => fly(p, p.x0, p.y0, time + 0.55 + i * 0.03));
+      let row = 0;
+      const me = slab(L.me, L.head, homeX + hand.size * 0.95, 40, 1, time + 1.25);
+      me.onhit = (d) => headText.forEach((p) => p.nudge(d * 90, -60));
+      for (const l of lines) {
+        const ans = ANSWERS[l.i], base = L.first + row * L.pitch, dy = base - l.base;
+        const keep = ans ? [l.emo, ...l.letters.filter((p) => p.ch !== '.')] : [];
+        keep.forEach((p) => fly(p, p.x0 - 28, p.y0 + dy, time + 0.55 + row * 0.09 + (p.x0 / W) * 0.22));
+        for (const p of [l.bullet, ...l.all]) if (!keep.includes(p) && p.body) p.body.setLinearVelocity(v((rnd() - 0.5) * 500, -500 - rnd() * 700));
+        if (!ans) continue;
+        const wide = [...ans].reduce((q, c) => q + G.big[c].a / 1000, 0), fs = Math.min(L.big, (W - 14) / wide);
+        const sl = slab(ans, fs, 4, base + L.drop, row % 2 ? 1 : -1, time + 1.5 + row * 0.24);
+        sl.onhit = (d) => keep.forEach((p) => p.nudge(d * (60 + rnd() * 90), -130 - rnd() * 120));
+        if (l.i === 7) { const was = sl.onhit; sl.onhit = (d) => { was(d); shake(12); items.push({ kind: 'flash', x: l.emo.x, y: l.emo.y, t: time, frames: [] }); }; }
+        row++;
+      }
+      doneAt = time + 1.5 + row * 0.24 + 1.6;
+    });
   };
 
   // ---- run ----
   let end = 1e9;
-  const FPS = 60, ropeItems = [];
+  const FPS = 60;
   for (let f = 0; time < Math.min(end, 24); f++) {
     if (f) for (let k = 0; k < HZ / FPS; k++) {
       time += 1 / HZ;
       for (let i = 0; i < later.length; i++) if (later[i][0] <= time) { const [, fn] = later.splice(i--, 1)[0]; fn(); }
-      wake(); world.step(1 / HZ, 10, 8);
+      wake(); world.step(1 / HZ, 10, 8); for (const m of movers) m(1 / HZ);
       while (todo.length) todo.shift()();
     }
-    if (signsAt && end > 1e8) end = signsAt + 7.5;
+    if (doneAt && end > 1e8) end = doneAt;
     for (const p of items) {
-      if (p.body) { p.host = null; const q = p.body.getPosition(); p.frames[f] = [q.x * M, q.y * M, p.body.getAngle()]; }
+      if (p.body) { p.host = null; const q = p.body.getPosition(); p.frames[f] = [q.x * M, q.y * M, p.body.getAngle()]; if (p.wave) p.frames[f].push(1); }
       else if (p.host) { const w = p.host.getWorldPoint(v(p.ox, p.oy)); p.frames[f] = [w.x * M, w.y * M, p.host.getAngle()]; }
-      else { let x = p.x; if (p.jitter && time > p.jitter[0] && time < p.jitter[1]) x += Math.sin(time * 75) * 0.9 * ((time - p.jitter[0]) / 0.75); p.frames[f] = [x, p.y, p.a]; }
+      else { let x = p.x; if (p.jitter && time > p.jitter[0] && time < p.jitter[1]) x += Math.sin(time * 75) * 0.9 * ((time - p.jitter[0]) / 0.75); p.frames[f] = p.s || p.wave ? [x, p.y, p.a, p.s ?? 1] : [x, p.y, p.a]; }
     }
-    ropes.forEach((r, i) => { const o = (ropeItems[i] ??= { kind: 'rope', frames: [], from: f }); const A = r.a.getWorldPoint(r.A), B = r.b.getWorldPoint(r.B); const dx = (B.x - A.x) * M, dy = (B.y - A.y) * M; o.frames[f] = [A.x * M, A.y * M, Math.atan2(dy, dx), Math.hypot(dx, dy)]; });
   }
-  return { items, ropeItems, shakes, T: time, signsAt };
+  return { items, shakes, T: time };
 }
 
 // ---------- bake ----------
@@ -244,75 +275,70 @@ function simplify(fr, tol, sizeR) { // keep only the frames a straight line can'
   while (st.length) {
     const [a, b] = st.pop(); if (b - a < 2) continue;
     const A = fr[a], B = fr[b]; let m = tol, k = -1;
-    for (let i = a + 1; i < b; i++) { const u = (i - a) / (b - a); let e = 0; for (let c = 0; c < A.length; c++) { const d = Math.abs(fr[i][c] - (A[c] + (B[c] - A[c]) * u)) * (c === 2 ? sizeR : 1); if (d > e) e = d; } if (e > m) { m = e; k = i; } }
+    for (let i = a + 1; i < b; i++) { const u = (i - a) / (b - a); let e = 0; for (let c = 0; c < A.length; c++) { const d = Math.abs(fr[i][c] - (A[c] + (B[c] - A[c]) * u)) * (c === 2 ? sizeR : c === 3 ? 60 : 1); if (d > e) e = d; } if (e > m) { m = e; k = i; } }
     if (k > 0) { keep[k] = 1; st.push([a, k], [k, b]); }
   }
   return [...keep.keys()].filter((i) => keep[i]);
 }
 
 function render(L, sim) {
-  const HOLD = 11, REW = 1.5, D = sim.T + HOLD + REW, FPS = 60;
+  const HOLD = 10, REW = 0.9, D = sim.T + HOLD + REW, FPS = 60;
   const pc = (s) => String(Math.round((s / D) * 1e5) / 1e3) + '%';
   const css = [], out = [], used = new Set();
   let id = 0;
   const animate = (fr, r, extra = {}) => {
     const from = fr.findIndex(Boolean), moved = fr.some((q) => q && q.some((c, i) => Math.abs(c - fr[from][i]) > 0.02));
-    const tf = (q) => `transform:translate(${f1(q[0])}px,${f1(q[1])}px)` + (Math.abs(q[2]) > 0.002 || moved ? ` rotate(${f1((q[2] * 180) / Math.PI)}deg)` : '') + (q.length > 3 ? ` scaleX(${Math.round(q[3] * 10) / 1000})` : '');
+    const tf = (q) => `transform:translate(${f1(q[0])}px,${f1(q[1])}px)` + (Math.abs(q[2]) > 0.002 || moved ? ` rotate(${f1((q[2] * 180) / Math.PI)}deg)` : '') + (q.length > 3 ? ` scale(${Math.round(q[3] * 100) / 100})` : '');
     if (!moved) return `style="${tf(fr[from])}"`;
     const n = 'm' + (id++).toString(36), k = simplify(fr, 0.5, r), steps = from > 0 ? [`0%{${tf(fr[from])}}`] : [];
     k.forEach((i) => steps.push(`${pc(i / FPS)}{${tf(fr[i])}}`));
-    // rewind: the same path backwards, compressed, with fewer frames
-    const back = simplify(fr, 6, r).reverse(), start = sim.T + HOLD, last = fr.length - 1;
-    back.forEach((i) => { const u = 1 - i / last, e = u < 0.5 ? 2 * u * u : 1 - (2 - 2 * u) ** 2 / 2; steps.push(`${pc(start + e * (REW - 0.05))}{${tf(fr[i])}}`); });
-    if (from > 0) steps.push(`${pc(D)}{${tf(fr[from])}}`); else steps.push(`to{${tf(fr[0])}}`);
+    // reset: hold the last frame, then everything returns to the unfinished template
+    const lastQ = fr.at(-1); steps.push(`${pc(sim.T + HOLD + (extra.wait ?? 0))}{${tf(lastQ)};animation-timing-function:cubic-bezier(${extra.fall ? '.5,0,1,.7' : '.5,0,.15,1'})}`);
+    if (extra.fall) steps.push(`${pc(sim.T + HOLD + (extra.wait ?? 0) + 0.45)}{${tf([lastQ[0], L.H + 80, 0.12])};animation-timing-function:step-end}`, `to{${tf(fr[from])}}`);
+    else steps.push(`${pc(D - 0.05)},to{${tf(from > 0 ? fr[from] : fr[0])}}`);
     css.push(`@keyframes ${n}{${steps.join('')}}`);
     return `style="animation:${n} ${f1(D)}s linear infinite${extra.also ?? ''}"`;
   };
   const defs = [];
-  const glyph = (k, c) => { const n = { text: 't', head: 'h', sign: 's', sub: 'u' }[k] + c.codePointAt(0).toString(36); if (!used.has(n)) { used.add(n); defs.push(`<path id="${n}" d="${G[k][c].d}"/>`); } return n; };
-  const label = (k, str, size, cx, y) => { let w = 0; for (const c of str) w += (G[k][c].a * size) / 1000; let x = cx - w / 2, s = ''; for (const c of str) { if (c !== ' ') s += `<use href="#${glyph(k, c)}" transform="translate(${f1(x)} ${f1(y)}) scale(${size / 1000})"/>`; x += (G[k][c].a * size) / 1000; } return s; };
+  const glyph = (k, c) => { const n = { text: 't', head: 'h', big: 'b' }[k] + c.codePointAt(0).toString(36); if (!used.has(n)) { used.add(n); defs.push(`<path id="${n}" d="${G[k][c].d}"/>`); } return n; };
+const run = (k, str, size) => { let x = 0, o = ''; for (const c of str) { if (c !== ' ') o += `<use href="#${glyph(k, c)}" transform="translate(${f1(x)}) scale(${f1(size) / 1000})"/>`; x += (G[k][c].a * size) / 1000; } return o; };
 
-  const layer = { page: [], sign: [], rope: [], fx: [] };
+  const layer = { page: [], back: [], hand: [], fx: [] };
   for (const p of sim.items) {
     if (p.kind === 'flash') {
-      const n = 'z', t = p.t;
-      css.push(`@keyframes z{0%,${pc(t)}{opacity:0;transform:translate(${f1(p.x)}px,${f1(p.y)}px) scale(.2)}${pc(t + 0.02)}{opacity:1}${pc(t + 0.32)},to{opacity:0;transform:translate(${f1(p.x)}px,${f1(p.y)}px) scale(1.5)}}`);
+      const n = 'z' + id++, t = p.t;
+      css.push(`@keyframes ${n}{0%,${pc(t)}{opacity:0;transform:translate(${f1(p.x)}px,${f1(p.y)}px) scale(.2)}${pc(t + 0.02)}{opacity:1}${pc(t + 0.32)},to{opacity:0;transform:translate(${f1(p.x)}px,${f1(p.y)}px) scale(1.5)}}`);
       layer.fx.push(`<g style="animation:${n} ${f1(D)}s linear infinite" stroke="#ffd33d" stroke-width="4" stroke-linecap="round">${Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * 6.283, r = i % 2 ? 34 : 24; return `<path d="M${f1(Math.cos(a) * 10)} ${f1(Math.sin(a) * 10)}L${f1(Math.cos(a) * r)} ${f1(Math.sin(a) * r)}"/>`; }).join('')}</g>`);
     } else if (p.kind === 'beam') layer.page.push(`<rect class="hr" x="${-p.w / 2}" y="-1" width="${p.w}" height="2" ${animate(p.frames, 300)}/>`);
-    else if (p.kind === 'sign') {
-      const { w, h } = p, S = p.info;
-      const body = p.name
-        ? `<rect class="nb" x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="10"/><g class="nt">${label('sign', 'Yoav Zrihan', L.name.fs, 0, L.name.fs * 0.34)}</g>`
-        : `<rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="8" fill="${S.c}"/><g fill="${S.k}">${label('sign', S.t, L.plank.ts, 0, -h / 2 + L.plank.ts * 1.2)}${label('sub', S.s, L.plank.ss, 0, h / 2 - L.plank.ss * 0.85)}</g>`;
-      const an = animate(p.frames, w / 2);
-      layer.sign.push(`<g ${an}>${body}${[-1, 1].map((s) => `<circle class="hole" cx="${s * (p.name ? L.name.w : w) * 0.4}" cy="${-h / 2 + 9}" r="3"/>`).join('')}</g>`);
-    } else if (p.kind === 'emoji') {
+    else if (p.kind === 'dust') { // the slam: a ring of dust running out along the floor
+      for (const d of [-1, 1]) for (let i = 0; i < 7; i++) {
+        const n = 'q' + id++, far = d * (60 + i * L.W * 0.075), up = -(12 + ((i * 37) % 60)), r = 5 + ((i * 13) % 9);
+        css.push(`@keyframes ${n}{0%,${pc(p.t)}{opacity:0;transform:translate(${p.x}px,${p.y}px) scale(.3);animation-timing-function:cubic-bezier(.1,.7,.3,1)}${pc(p.t + 0.02)}{opacity:.55}${pc(p.t + 0.75)},to{opacity:0;transform:translate(${f1(p.x + far)}px,${f1(p.y + up)}px) scale(2.2)}}`);
+        layer.back.push(`<circle class="hr" r="${r}" style="animation:${n} ${f1(D)}s linear infinite"/>`);
+      }
+    } else if (p.kind === 'slab') layer.page.push(`<g class="link" ${animate(p.frames, 40, { fall: true, wait: (p.y / L.H) * 0.18 })}>${run('big', p.str, p.size)}</g>`);
+    else if (p.kind === 'emoji') {
       const inner = `<text y="${f1(p.size * 0.36)}" font-size="${f1(p.size)}" text-anchor="middle">${p.ch}</text>`;
-      layer.page.push(`<g ${animate(p.frames, p.r)}>${p.wave ? `<g class="wave">${inner}</g>` : inner}</g>`);
+      layer[p.wave ? 'hand' : 'page'].push(`<g ${animate(p.frames, p.r)}>${p.wave ? `<g class="wave">${inner}</g>` : inner}</g>`);
     } else {
       const s = p.size / 1000;
       layer.page.push(`<g ${animate(p.frames, Math.max(p.w, p.h) / 2)}><use href="#${glyph(p.kind, p.ch)}" transform="translate(${f1(-p.cx)} ${f1(-p.cy)}) scale(${s})"/></g>`);
     }
-  }
-  for (const r of sim.ropeItems) {
-    const t0 = pc((r.from - 1) / FPS), n = 'r' + id++;
-    css.push(`@keyframes ${n}{0%,${t0}{opacity:0}${pc(r.from / FPS)},${pc(sim.T + HOLD + 0.35)}{opacity:1}${pc(sim.T + HOLD + 0.4)},to{opacity:0}}`);
-    layer.rope.push(`<g style="animation:${n} ${f1(D)}s linear infinite"><rect class="rope" y="-1.25" width="100" height="2.5" ${animate(r.frames, 40)}/></g>`);
   }
   // camera shake
   const sh = ['0%{transform:none}'];
   sim.shakes.sort((a, b) => a[0] - b[0]).forEach(([t, a], i, all) => { const lim = all[i + 1]?.[0] ?? 1e9; [[0.001, 0], [0.03, 1], [0.08, -0.7], [0.13, 0.45], [0.19, -0.25], [0.26, 0]].forEach(([d, k]) => { if (t + d < lim) sh.push(`${pc(t + d)}{transform:translateY(${f1(a * k)}px)}`); }); });
   css.push(`@keyframes shake{${sh.join('')}to{transform:none}}`);
 
-  const title = 'An unfinished profile README. One dot falls off, everything collapses, and a sign drops in: Yoav Zrihan, Unfiltered, Prompt Racers, yoyo-loop, Reichman Courses.';
+  const title = 'An unfinished profile README. One dot falls off, everything collapses, and it comes back filled in: Yoav Zrihan. Working on yoyo-loop. Learning Computer Science at Reichman. Ask me about Unfiltered and Prompt Racers.';
   return (theme) => {
-    const c = theme === 'dark' ? { ink: '#f0f6fc', hr: '#3d444d', nb: '#f0f6fc', nt: '#0d1117', rope: '#9198a1' } : { ink: '#1f2328', hr: '#d1d9e0', nb: '#1f2328', nt: '#ffffff', rope: '#818b98' };
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${L.W} ${L.H}" width="${L.W}" height="${L.H}" fill="${c.ink}" role="img" aria-label="${title}"><title>${title}</title><style>.hr{fill:${c.hr}}.nb{fill:${c.nb}}.nt{fill:${c.nt}}.rope{fill:${c.rope}}.hole{fill:#0d1117;opacity:.45}.wave{animation:w 2.4s ease-in-out infinite;transform-origin:30% 30%;transform-box:fill-box}@keyframes sway{from{transform:rotate(-.35deg)}to{transform:rotate(.35deg)}}.sway{animation:sway 2.6s ease-in-out infinite alternate;transform-origin:${L.W / 2}px 0}@keyframes w{0%,55%,to{transform:none}10%,30%{transform:rotate(16deg)}20%,40%{transform:rotate(-10deg)}}${css.join('')}</style><defs>${defs.join('')}</defs><g style="animation:shake ${f1(D)}s linear infinite"><g class="sway">${layer.rope.join('')}${layer.sign.join('')}</g>${layer.page.join('')}${layer.fx.join('')}</g></svg>`;
+    const c = theme === 'dark' ? { ink: '#f0f6fc', hr: '#3d444d', link: '#4493f8' } : { ink: '#1f2328', hr: '#d1d9e0', link: '#0969da' };
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${L.W} ${L.H}" width="${L.W}" height="${L.H}" fill="${c.ink}" role="img" aria-label="${title}"><title>${title}</title><style>.hr{fill:${c.hr}}.link{fill:${c.link}}.wave{animation:w 2.4s ease-in-out infinite;transform-origin:30% 30%;transform-box:fill-box}@keyframes w{0%,55%,to{transform:none}10%,30%{transform:rotate(16deg)}20%,40%{transform:rotate(-10deg)}}${css.join('')}</style><defs>${defs.join('')}</defs><g style="animation:shake ${f1(D)}s linear infinite">${layer.back.join('')}${layer.page.join('')}${layer.hand.join('')}${layer.fx.join('')}</g></svg>`;
   };
 }
 
 const out = process.argv[2]; mkdirSync(out, { recursive: true });
 for (const [name, L] of Object.entries(LAYOUTS)) {
   const sim = simulate(L), make = render(L, sim);
-  for (const th of ['dark', 'light']) { const s = make(th); writeFileSync(join(out, `${name}-${th}.svg`), s); if (th === 'dark') console.log(name, (s.length / 1024).toFixed(0) + ' kB', 'film', sim.T.toFixed(1), 'signs', sim.signsAt.toFixed(1), 'pieces', sim.items.length); }
+  for (const th of ['dark', 'light']) { const s = make(th); writeFileSync(join(out, `${name}-${th}.svg`), s); if (th === 'dark') console.log(name, (s.length / 1024).toFixed(0) + ' kB', 'film', sim.T.toFixed(1), 'pieces', sim.items.length); }
 }
