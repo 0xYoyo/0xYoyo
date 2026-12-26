@@ -1,0 +1,58 @@
+name: rebuild the city
+# Once a day: if a public repo was added, renamed or removed, film the city again.
+on:
+  schedule: [{cron: '23 3 * * *'}]
+  workflow_dispatch:
+    inputs:
+      force: {description: 'rebuild even if nothing changed', type: boolean, default: false}
+permissions: {contents: write}
+concurrency: city
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    outputs: {changed: '${{ steps.c.outputs.changed }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        working-directory: city
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          gh api --paginate 'users/0xYoyo/repos?per_page=100&type=owner' | jq -s 'add' | python3 repos.py
+          if git diff --quiet repos.json && [ "${{ inputs.force }}" != "true" ]; then echo changed=no >> $GITHUB_OUTPUT; else echo changed=yes >> $GITHUB_OUTPUT; git diff repos.json; fi
+      - uses: actions/upload-artifact@v4
+        with: {name: repos, path: city/repos.json}
+  film:
+    needs: check
+    if: needs.check.outputs.changed == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy: {matrix: {v: [wide-dark, wide-light, tall-dark, tall-light]}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: repos, path: city}
+      - working-directory: city
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q --break-system-packages pillow fonttools numpy opencv-python-headless playwright
+          python3 -m playwright install --with-deps chromium
+          npm install --silent --no-save three@0.188.0
+          git clone -q https://github.com/0xYoyo/prompt-racers pr && git -C pr checkout -q 46953e78219c6b40f9909705b914b278a892c1b0
+          python3 layout.py
+          python3 -m http.server 8127 >/dev/null 2>&1 &
+          sleep 2; python3 build.py ${{ matrix.v }}
+      - uses: actions/upload-artifact@v4
+        with: {name: 'film-${{ matrix.v }}', path: 'city/${{ matrix.v }}.avif'}
+  publish:
+    needs: film
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: got}
+      - run: |
+          cp got/repos/repos.json city/repos.json
+          cp got/film-wide-dark/*.avif night.avif; cp got/film-wide-light/*.avif day.avif
+          cp got/film-tall-dark/*.avif night-phone.avif; cp got/film-tall-light/*.avif day-phone.avif
+          git config user.name github-actions; git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add city/repos.json *.avif && git commit -qm "Rebuild the city" && git push -q
