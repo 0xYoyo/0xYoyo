@@ -19,10 +19,10 @@ Four things I made that you can use right now:
 <img width="415" alt="Someone Should: 200 small apps that strangers online wished existed." src="projects/someone-should-light.webp"></picture></a>
 <a href="https://github.com/0xYoyo/runi-connector">
 <picture>
-<source media="(prefers-color-scheme: dark)" srcset="projects/runi-connector-3-dark.webp">
-<img width="415" alt="RUNI connector: connects Claude and ChatGPT to your Reichman courses." src="projects/runi-connector-3-light.webp"></picture></a>
+<source media="(prefers-color-scheme: dark)" srcset="projects/runi-connector-4-dark.webp">
+<img width="415" alt="RUNI connector: connects Claude and ChatGPT to your Reichman courses." src="projects/runi-connector-4-light.webp"></picture></a>
 <a href="https://github.com/0xYoyo/yoyo-loop">
 <picture>
-<source media="(prefers-color-scheme: dark)" srcset="projects/yoyo-loop-3-dark.webp">
-<img width="415" alt="yoyo-loop: a multi-agent system that turns specs into reviewed code." src="projects/yoyo-loop-3-light.webp"></picture></a>
+<source media="(prefers-color-scheme: dark)" srcset="projects/yoyo-loop-4-dark.webp">
+<img width="415" alt="yoyo-loop: a multi-agent system that turns specs into reviewed code." src="projects/yoyo-loop-4-light.webp"></picture></a>
 </p>
